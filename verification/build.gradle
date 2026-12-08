@@ -1,0 +1,16 @@
+def bootstrapCoreProject = project(':Bootstrap:Core')
+dependencies {
+    implementation project(':Bootstrap:Core')
+    implementation 'org.ow2.asm:asm-analysis:9.9.1'
+    runtimeOnly files(bootstrapCoreProject.configurations.compileClasspath)
+}
+
+tasks.register('writeVerificationClasspath') {
+    dependsOn tasks.named('classes')
+    def output = rootProject.layout.projectDirectory.file('work/verification-classpath.txt')
+    outputs.file output
+    doLast {
+        output.asFile.parentFile.mkdirs()
+        output.asFile.setText(configurations.runtimeClasspath.asPath, 'UTF-8')
+    }
+}

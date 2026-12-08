@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "cloudskinloader-bootstrap",
+  "version": "${modFullVersion}",
+
+  "name": "CloudSkinLoader",
+  "icon": "icon.png",
+  "description": "CloudSkinLoader r3 Fabric build for Minecraft 26.1, 26.1.1, 26.1.2, 26.2 and 26.3",
+  "authors": ["xfl03", "JLChnToZ", "ZekerZhayard"],
+  "contact": {
+    "homepage": "https://github.com/xfl03/MCCustomSkinLoader",
+    "issues": "https://github.com/xfl03/MCCustomSkinLoader/issues",
+    "sources": "https://github.com/xfl03/MCCustomSkinLoader"
+  },
+  "license": "GPL-3.0-only",
+
+  "environment": "client",
+  "breaks": {
+    "customskinloader-bootstrap": "*"
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "java": ">=25",
+    "minecraft": ["26.1", "26.1.1", "26.1.2", "26.2", "26.3"]
+  },
+  "mixins": [
+    "cloudskinloader.bootstrap.fabric.v1.mixins.json"
+  ]
+}

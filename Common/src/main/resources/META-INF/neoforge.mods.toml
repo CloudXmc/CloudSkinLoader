@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[2,)"
+license="GPL-3.0-only"
+issueTrackerURL="https://github.com/xfl03/MCCustomSkinLoader/issues"
+
+[[mods]]
+modId="cloudskinloader"
+version="${modFullVersion}"
+displayName="CloudSkinLoader"
+authors="xfl03, JLChnToZ, ZekerZhayard"
+displayTest="IGNORE_ALL_VERSION"
+description='''
+Custom Skin Loader for Minecraft
+'''
+
+[[dependencies.cloudskinloader]]
+modId="neoforge"
+type="required"
+versionRange="[20.5,)"
+ordering="NONE"
+side="CLIENT"
+[[dependencies.cloudskinloader]]
+modId="minecraft"
+type="required"
+versionRange="[1.20.5,)"
+ordering="NONE"
+side="BOTH"

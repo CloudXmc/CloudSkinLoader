@@ -1,0 +1,117 @@
+import groovy.json.JsonSlurper
+import org.apache.tools.ant.filters.ReplaceTokens
+import org.gradle.api.attributes.java.TargetJvmVersion
+
+def info = new JsonSlurper().parse(file("build.info.json"))
+
+def releaseGroup = info['mod_group']
+def releaseName = info['mod_name']
+def releaseVersion = info['mod_version']
+def artifactVersion = info['release_version']
+def releaseEdition = info['edition']
+def releaseIsSnapshot = build_type != 'release'
+// 配置协议保持 15.1 build 41；r3 用于区分要求服务器强制升级的本次客户端发行。
+def releaseBuildNumber = '41'
+// 发行号独立变化；r3 的固定配置协议仍使用 15.1 / 41。
+def releaseFullVersion = (releaseIsSnapshot ? "${artifactVersion}-SNAPSHOT" : artifactVersion).toString()
+
+group = releaseGroup
+version = releaseFullVersion
+
+ext {
+    modName = releaseName
+    modVersion = releaseVersion
+    modBuildNumber = releaseBuildNumber
+    modFullVersion = releaseFullVersion
+    releaseArchiveBaseName = "${releaseName}_${releaseEdition}".toString()
+}
+
+def macroValues = {
+    [
+            modVersion     : rootProject.ext.modVersion.toString(),
+            modFullVersion : rootProject.ext.modFullVersion.toString(),
+            modBuildNumber : rootProject.ext.modBuildNumber.toString()
+    ]
+}
+
+def javaMacroTokens = {
+    def values = macroValues()
+    [
+            MOD_VERSION      : values.modVersion,
+            MOD_FULL_VERSION : values.modFullVersion,
+            MOD_BUILD_NUMBER : values.modBuildNumber
+    ]
+}
+
+def resourceMacroTokens = {
+    macroValues()
+}
+
+def compileLibraries
+def gameManifest = "https://raw.githubusercontent.com/PrismLauncher/meta-launcher/refs/heads/master/net.minecraft/${minecraft_version}.json"
+if (providers.gradleProperty('minecraft_manifest').isPresent()) {
+    def localManifest = file(providers.gradleProperty('minecraft_manifest').get())
+    if (new JsonSlurper().parse(localManifest).id != minecraft_version) {
+        throw new GradleException('Local Minecraft manifest id does not match the build target')
+    }
+    gameManifest = localManifest.toURI().toString()
+}
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'cloudskinloader.manifest-libraries'
+
+    manifestLibraries {
+        if (compileLibraries == null) {
+            compileLibraries = resolve(gameManifest).selectModules(
+                'com.google.code.gson:gson', 'com.google.guava:guava', 'com.mojang:authlib',
+                'com.mojang:datafixerupper', 'commons-codec:commons-codec', 'commons-io:commons-io',
+                'org.apache.commons:commons-lang3', 'org.apache.logging.log4j:log4j-api', 'org.apache.logging.log4j:log4j-core')
+        }
+        add compileLibraries
+    }
+
+    repositories {
+        mavenCentral()
+    }
+
+    def generatedJavaDir = layout.buildDirectory.dir('generated/sources/java-macros/main/java').get().asFile
+
+    def generateJavaMacros = tasks.register('generateJavaMacros', Sync) {
+        inputs.properties(javaMacroTokens())
+
+        from('src/main/java') {
+            include '**/*.java'
+            filteringCharset = 'UTF-8'
+            filter(ReplaceTokens, tokens: javaMacroTokens())
+        }
+
+        into(generatedJavaDir)
+    }
+
+    configurations.configureEach { configuration ->
+        if (configuration.canBeResolved) {
+            configuration.attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+        }
+    }
+
+    java {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    compileJava {
+        options.encoding = 'UTF-8'
+        options.release = 21
+        dependsOn(generateJavaMacros)
+        source = generatedJavaDir
+    }
+
+    processResources {
+        inputs.properties(resourceMacroTokens())
+        filteringCharset = 'UTF-8'
+
+        filesMatching(['**/*.json', '**/*.toml', '**/mcmod.info']) {
+            filter(ReplaceTokens, beginToken: '${', endToken: '}', tokens: resourceMacroTokens())
+        }
+    }
+}

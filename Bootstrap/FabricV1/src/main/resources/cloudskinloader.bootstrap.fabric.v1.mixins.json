@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "cloudskinloader.bootstrap.fabric.v1.mixin",
+  "plugin": "cloudskinloader.bootstrap.fabric.v1.MixinConfigPlugin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": ["DummyMixin"],
+  "client": ["ClientBrandMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

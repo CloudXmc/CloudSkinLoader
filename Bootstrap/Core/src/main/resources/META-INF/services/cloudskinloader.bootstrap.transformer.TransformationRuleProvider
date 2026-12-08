@@ -1,0 +1,4 @@
+cloudskinloader.bootstrap.transformer.patch.InterfacePatch
+cloudskinloader.bootstrap.transformer.patch.RenderPatch
+cloudskinloader.bootstrap.transformer.patch.SkinManagerPatch
+cloudskinloader.bootstrap.transformer.patch.SkinTexturePatch

@@ -1,0 +1,195 @@
+package cloudskinloader.loader;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import com.google.common.base.Ticker;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
+
+import com.google.common.collect.Lists;
+import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.minecraft.MinecraftProfileTexture;
+import com.mojang.authlib.properties.PropertyMap;
+import cloudskinloader.CustomSkinLoader;
+import cloudskinloader.config.SkinSiteProfile;
+import cloudskinloader.plugin.ICustomSkinLoaderPlugin;
+import cloudskinloader.profile.ModelManager0;
+import cloudskinloader.profile.UserProfile;
+import cloudskinloader.utils.HttpRequestUtil;
+import cloudskinloader.utils.TextureUtil;
+import org.apache.commons.lang3.StringUtils;
+
+public class MojangAPILoader implements ICustomSkinLoaderPlugin, ProfileLoader.IProfileLoader {
+
+    @Override
+    public ProfileLoader.IProfileLoader getProfileLoader() {
+        return this;
+    }
+
+    @Override
+    public List<IDefaultProfile> getDefaultProfiles() {
+        return Lists.newArrayList(new Mojang(this));
+    }
+
+    public abstract static class DefaultProfile implements ICustomSkinLoaderPlugin.IDefaultProfile {
+        protected final MojangAPILoader loader;
+
+        public DefaultProfile(MojangAPILoader loader) {
+            this.loader = loader;
+        }
+
+        @Override
+        public void updateSkinSiteProfile(SkinSiteProfile ssp) {
+            ssp.type = this.loader.getName();
+            ssp.apiRoot = this.getAPIRoot();
+            ssp.sessionRoot = this.getSessionRoot();
+        }
+
+        public abstract String getAPIRoot();
+
+        public abstract String getSessionRoot();
+    }
+
+    public static class Mojang extends MojangAPILoader.DefaultProfile {
+        public Mojang(MojangAPILoader loader) {
+            super(loader);
+        }
+
+        @Override
+        public String getName() {
+            return "Mojang";
+        }
+
+        @Override
+        public int getPriority() {
+            return 100;
+        }
+
+        @Override
+        public String getAPIRoot() {
+            return getMojangApiRoot();
+        }
+
+        @Override
+        public String getSessionRoot() {
+            return getMojangSessionRoot();
+        }
+    }
+
+    @Override
+    public UserProfile loadProfile(SkinSiteProfile ssp, GameProfile gameProfile) {
+        String username = TextureUtil.AuthlibField.GAME_PROFILE_NAME.get(gameProfile);
+        MinecraftProfilePropertiesResponse newProfile = loadGameProfileCached(ssp.apiRoot, username);
+        if (newProfile == null) {
+            CustomSkinLoader.logger.info("Profile not found.(" + username + "'s profile not found.)");
+            return null;
+        }
+        PropertyMap propertyMap = fillProfile(ssp.sessionRoot, newProfile).properties;
+        if (propertyMap != null) {
+            Map<MinecraftProfileTexture.Type, MinecraftProfileTexture> map = GameProfileLoader.getTextures(propertyMap);
+            if (!map.isEmpty()) {
+                return ModelManager0.toUserProfile(map);
+            }
+        }
+        CustomSkinLoader.logger.info("Profile not found.(" + username + " doesn't have skin/cape.)");
+        return null;
+    }
+
+    private static final Cache<String, MinecraftProfilePropertiesResponse> gameProfileCache = createGameProfileCache(Ticker.systemTicker());
+
+    static Cache<String, MinecraftProfilePropertiesResponse> createGameProfileCache(Ticker ticker) {
+        // 名称可重新归属；频繁读取不能推迟刷新，且长会话不能无限留存名字。
+        return CacheBuilder.newBuilder().maximumSize(4096).expireAfterWrite(10, TimeUnit.MINUTES)
+                .ticker(ticker).build();
+    }
+
+    public static MinecraftProfilePropertiesResponse loadGameProfileCached(String apiRoot, String username) {
+        return gameProfileCache.asMap().computeIfAbsent(apiRoot + " " + username, ignored -> loadGameProfile(apiRoot, username));
+    }
+
+    //Username -> UUID
+    public static MinecraftProfilePropertiesResponse loadGameProfile(String apiRoot, String username) {
+        //Doc (https://minecraft.wiki/w/Mojang_API#Query_player_UUIDs_in_batch)
+        HttpRequestUtil.HttpResponce responce = HttpRequestUtil.makeHttpRequest(new HttpRequestUtil.HttpRequest(apiRoot + "profiles/minecraft").setCacheTime(600).setPayload(GameProfileLoader.GSON.toJson(Collections.singletonList(username))));
+        if (StringUtils.isEmpty(responce.content)) {
+            return null;
+        }
+
+        MinecraftProfilePropertiesResponse[] profiles = GameProfileLoader.GSON.fromJson(responce.content, MinecraftProfilePropertiesResponse[].class);
+        if (profiles.length == 0) {
+            return null;
+        }
+
+        UUID id = profiles[0].id;
+        if (id == null) {
+            return null;
+        }
+        return profiles[0];
+    }
+
+    /**
+     * Get Mojang UUID by username.
+     *
+     * @param username username to query
+     * @param standard if - in UUID
+     * @return UUID in Mojang API style string. Returns {@code null} if username not found in Mojang API.
+     */
+    public static String getMojangUuidByUsername(String username, boolean standard) {
+        MinecraftProfilePropertiesResponse profile = loadGameProfileCached(getMojangApiRoot(), username);
+        if (profile == null) {
+            return null;
+        }
+        UUID id = profile.id;
+        return standard ? id.toString() : TextureUtil.fromUUID(id);
+    }
+
+    //UUID -> Profile
+    public static MinecraftProfilePropertiesResponse fillProfile(String sessionRoot, MinecraftProfilePropertiesResponse profile) {
+        //Doc (https://minecraft.wiki/w/Mojang_API#Query_player's_skin_and_cape)
+        HttpRequestUtil.HttpResponce responce = HttpRequestUtil.makeHttpRequest(new HttpRequestUtil.HttpRequest(sessionRoot + "session/minecraft/profile/" + TextureUtil.fromUUID(profile.id)).setCacheTime(90));
+        if (StringUtils.isEmpty(responce.content)) {
+            return profile;
+        }
+        return GameProfileLoader.GSON.fromJson(responce.content, MinecraftProfilePropertiesResponse.class);
+    }
+
+    @Override
+    public boolean compare(SkinSiteProfile ssp0, SkinSiteProfile ssp1) {
+        return (!StringUtils.isNoneEmpty(ssp0.apiRoot) || ssp0.apiRoot.equalsIgnoreCase(ssp1.apiRoot)) || (!StringUtils.isNoneEmpty(ssp0.sessionRoot) || ssp0.sessionRoot.equalsIgnoreCase(ssp1.sessionRoot));
+    }
+
+    @Override
+    public String getName() {
+        return "MojangAPI";
+    }
+
+    @Override
+    public void init(SkinSiteProfile ssp) {
+        //Init default api & session root for Mojang API
+        if (ssp.apiRoot == null)
+            ssp.apiRoot = getMojangApiRoot();
+        if (ssp.sessionRoot == null)
+            ssp.sessionRoot = getMojangSessionRoot();
+    }
+
+    // Prevent authlib-injector (https://github.com/yushijinhun/authlib-injector) from modifying these strings
+    private static final String MOJANG_API_ROOT = "https://api{DO_NOT_MODIFY}.mojang.com/";
+    private static final String MOJANG_SESSION_ROOT = "https://sessionserver{DO_NOT_MODIFY}.mojang.com/";
+
+    public static String getMojangApiRoot() {
+        return MOJANG_API_ROOT.replace("{DO_NOT_MODIFY}", "");
+    }
+
+    public static String getMojangSessionRoot() {
+        return MOJANG_SESSION_ROOT.replace("{DO_NOT_MODIFY}", "");
+    }
+
+    public static class MinecraftProfilePropertiesResponse {
+        public UUID id;
+        public PropertyMap properties;
+    }
+}

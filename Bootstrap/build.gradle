@@ -1,0 +1,87 @@
+// 固定归档时间和条目顺序；相同源码输入产生相同 JAR 字节。
+rootProject.allprojects {
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+}
+
+
+def bootstrapCoreProject = project(':Bootstrap:Core')
+def commonJarTask = project(':Common').tasks.named('jar')
+
+subprojects {
+    dependencies {
+        compileOnly project(':Dummy:Bootstrap')
+        if (project != bootstrapCoreProject) compileOnly bootstrapCoreProject
+    }
+}
+
+jar {
+    archiveBaseName = rootProject.ext.releaseArchiveBaseName
+    archiveVersion = rootProject.ext.modFullVersion
+    from(rootProject.file('LICENSE'))
+
+    manifest {
+        attributes(
+            "Automatic-Module-Name"   : "cloudskinloader.bootstrap",
+            "Specification-Title"     : "CustomSkinLoader",
+            "Specification-Vendor"    : "xfl03",
+            "Specification-Version"   : "1",
+            "Implementation-Title"    : "CustomSkinLoader",
+            "Implementation-Version"  : rootProject.ext.modFullVersion,
+            "Implementation-Vendor"   : "xfl03"
+        )
+    }
+
+    // Build child module outputs before bundling them into the Bootstrap artifact.
+    dependsOn subprojects.collect { bundledProject ->
+        bundledProject.tasks.named('classes')
+    }
+    dependsOn commonJarTask
+
+    // Package all leaf child module outputs into the Bootstrap jar.
+    from({
+        subprojects.collect { bundledProject ->
+            bundledProject.sourceSets.main.output
+        }
+    })
+
+    into('META-INF/jar-jar') {
+        // Bundle the runtime payload with Bridge so Bridge owns releasing the Universal jar.
+        from(commonJarTask.flatMap { it.archiveFile })
+        rename { 'CloudSkinLoader-Common.jar' }
+    }
+}
+
+// 同一份 r3 运行代码分别限制到已验证的游戏版本。
+rootProject.ext.supportedMinecraftVersions = ['26.1', '26.1.1', '26.1.2', '26.2', '26.3']
+rootProject.ext.supportedMinecraftVersions.each { gameVersion ->
+    def taskSuffix = gameVersion.replace('.', '_')
+    def generatedMetadata = layout.buildDirectory.dir("generated/fabric-metadata/${gameVersion}")
+    def metadataTask = tasks.register("generateFabricMetadata${taskSuffix}") {
+        dependsOn project(':Bootstrap:FabricV1').tasks.named('processResources')
+        inputs.property('minecraftVersion', gameVersion)
+        inputs.file project(':Bootstrap:FabricV1').layout.buildDirectory.file('resources/main/fabric.mod.json')
+        outputs.dir generatedMetadata
+        doLast {
+            def metadata = new groovy.json.JsonSlurper().parse(inputs.files.singleFile)
+            metadata.depends.minecraft = gameVersion
+            def output = generatedMetadata.get().file('fabric.mod.json').asFile
+            output.parentFile.mkdirs()
+            output.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata)) + '\n', 'UTF-8')
+        }
+    }
+    def artifact = tasks.register("fabric${taskSuffix}Jar", Jar) {
+        dependsOn tasks.named('jar'), metadataTask
+        archiveBaseName = rootProject.ext.releaseArchiveBaseName
+        archiveVersion = rootProject.ext.modFullVersion
+        archiveClassifier = "mc${gameVersion}"
+        from({ zipTree(tasks.named('jar', Jar).get().archiveFile.get().asFile) }) {
+            exclude 'fabric.mod.json', 'META-INF/MANIFEST.MF'
+        }
+        from generatedMetadata
+        manifest.from tasks.named('jar', Jar).get().manifest
+    }
+    tasks.named('assemble') { dependsOn artifact }
+}

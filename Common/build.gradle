@@ -1,0 +1,37 @@
+
+dependencies {
+    compileOnly project(':Dummy:Common')
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation project(':Dummy:Common')
+    testImplementation files(configurations.compileClasspath)
+}
+
+tasks.withType(Test).configureEach {
+    systemProperty 'cloudskinloader.test.runtimeClasspath', sourceSets.test.runtimeClasspath.asPath
+}
+
+sourceSets {
+    java21 {
+        java.srcDir('src/main/java21')
+        compileClasspath += sourceSets.main.output
+    }
+}
+
+tasks.named(sourceSets.java21.compileJavaTaskName, JavaCompile) {
+    dependsOn tasks.named('compileJava')
+}
+
+jar {
+    from(rootProject.file('LICENSE'))
+    exclude 'cloudskinloader/mod/forge/**', 'cloudskinloader/mod/neoforge/**'
+    exclude 'mcmod.info', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml'
+    dependsOn tasks.named(sourceSets.java21.classesTaskName)
+
+    manifest {
+        attributes('Multi-Release': 'true')
+    }
+
+    into('META-INF/versions/21') {
+        from(sourceSets.java21.output)
+    }
+}

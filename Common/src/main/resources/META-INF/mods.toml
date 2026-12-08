@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="${forgeLoaderRange}"
+license="GPL-3.0-only"
+issueTrackerURL="https://github.com/xfl03/MCCustomSkinLoader/issues"
+clientSideOnly=true
+
+[[mods]]
+modId="cloudskinloader"
+version="${modFullVersion}"
+displayName="CloudSkinLoader"
+logoFile="icon.png"
+displayTest="IGNORE_ALL_VERSION"
+description='''
+Custom Skin Loader for Minecraft - Forge client edition
+'''
+displayURL="https://github.com/xfl03/MCCustomSkinLoader"
+authors="xfl03, JLChnToZ, ZekerZhayard"
+
+[[dependencies.cloudskinloader]]
+modId="forge"
+mandatory=true
+versionRange="${forgeVersionRange}"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.cloudskinloader]]
+modId="minecraft"
+mandatory=true
+versionRange="${minecraftRange}"
+ordering="NONE"
+side="CLIENT"

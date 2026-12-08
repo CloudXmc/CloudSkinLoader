@@ -1,0 +1,11 @@
+rootProject.name = 'MCCustomSkinLoader'
+
+include(
+        'Bootstrap',
+        'Bootstrap:Core',
+        'Bootstrap:FabricV1',
+        'Common',
+        'Dummy:Bootstrap',
+        'Dummy:Common',
+        'verification'
+)
