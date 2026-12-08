@@ -1,4 +1,23 @@
-# CloudSkinLoader · Fabric 15.3.1-r3
+<p align="center">
+  <img src=".github/assets/cloudxmc.png" width="112" alt="CloudXmc">
+</p>
+
+<h1 align="center">CloudSkinLoader</h1>
+
+<p align="center"><strong>CloudSkinLoader：多版本 Fabric 客户端皮肤加载定制项目。</strong></p>
+
+<p align="center">
+  <img src=".github/assets/cloudxmc-project.svg" alt="客户端模组">
+  <img src=".github/assets/cloudxmc-status.svg" alt="源码迁移">
+</p>
+
+<p align="center">
+  <a href="https://github.com/CloudXmc">组织首页</a> ·
+  <a href="docs/organization/MIGRATION.md">来源与整理记录</a> ·
+  <a href="docs/organization/CONTRIBUTING.zh-CN.md">参与贡献</a>
+</p>
+
+---
 
 本次依据用户于2026-10-25后发的 `CloudSkinLoader-Client-Source-15.1-build41-r3-conflict.zip` 同步更新；来源SHA-256：`ffd92d6a4a205ba0156d8f5fcb2b58203a5d7d59131b8edcc8676d830a738112`。这是与同版Forge共享Common/Core修复的Fabric客户端工程。
 
